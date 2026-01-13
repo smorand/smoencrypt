@@ -35,6 +35,10 @@ smoencrypt file.txt
 # Decrypt a file (creates file.txt from file.txt.aes)
 smoencrypt -d file.txt.aes
 
+# Flags can appear anywhere in the argument list
+smoencrypt file.txt.aes -d
+smoencrypt file1.txt.aes -d file2.txt.aes
+
 # Encrypt multiple files
 smoencrypt file1.txt file2.txt file3.txt
 

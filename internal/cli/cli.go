@@ -20,6 +20,28 @@ const (
 	EncryptedExtension = ".aes"
 )
 
+// options holds parsed command-line options.
+type options struct {
+	decrypt bool
+	files   []string
+}
+
+// parseArgs parses command-line arguments, supporting flags in any position.
+func parseArgs(args []string) options {
+	var opts options
+	for _, arg := range args {
+		switch arg {
+		case "-d":
+			opts.decrypt = true
+		default:
+			if !strings.HasPrefix(arg, "-") {
+				opts.files = append(opts.files, arg)
+			}
+		}
+	}
+	return opts
+}
+
 // Run executes the CLI with the given arguments and returns an exit code.
 func Run(args []string) int {
 	if len(args) == 0 {
@@ -39,23 +61,29 @@ func Run(args []string) int {
 		}
 	}
 
-	// Extract files from arguments (everything that's not a flag)
-	files := extractFiles(args)
-	if len(files) == 0 {
+	// Parse arguments
+	opts := parseArgs(args)
+	if len(opts.files) == 0 {
 		printUsageHint()
 		return 1
 	}
 
+	// Select validation function based on mode
+	validateFunc := validateFileForEncryption
+	if opts.decrypt {
+		validateFunc = validateFileForDecryption
+	}
+
 	// Validate files before asking for passphrase
 	var validationErrors []error
-	for _, file := range files {
-		if err := validateFileForEncryption(file); err != nil {
+	for _, file := range opts.files {
+		if err := validateFunc(file); err != nil {
 			validationErrors = append(validationErrors, fmt.Errorf("%s: %w", file, err))
 		}
 	}
 
 	// If all files have validation errors, report and exit
-	if len(validationErrors) == len(files) {
+	if len(validationErrors) == len(opts.files) {
 		for _, err := range validationErrors {
 			_, _ = fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		}
@@ -69,10 +97,16 @@ func Run(args []string) int {
 		return 1
 	}
 
+	// Select processing function based on mode
+	processFunc := encryptFile
+	if opts.decrypt {
+		processFunc = decryptFile
+	}
+
 	// Process each file
 	hasErrors := false
-	for _, file := range files {
-		if err := encryptFile(file, pass); err != nil {
+	for _, file := range opts.files {
+		if err := processFunc(file, pass); err != nil {
 			_, _ = fmt.Fprintf(os.Stderr, "Error: %s: %v\n", file, err)
 			hasErrors = true
 		}
@@ -82,17 +116,6 @@ func Run(args []string) int {
 		return 1
 	}
 	return 0
-}
-
-// extractFiles returns all non-flag arguments from args.
-func extractFiles(args []string) []string {
-	var files []string
-	for _, arg := range args {
-		if !strings.HasPrefix(arg, "-") {
-			files = append(files, arg)
-		}
-	}
-	return files
 }
 
 // validateFileForEncryption checks if a file can be encrypted.
@@ -111,6 +134,29 @@ func validateFileForEncryption(path string) error {
 
 	// Check if destination already exists
 	destPath := path + EncryptedExtension
+	if _, err := os.Stat(destPath); err == nil {
+		return fmt.Errorf("destination file %s already exists (use -w to overwrite)", destPath)
+	}
+
+	return nil
+}
+
+// validateFileForDecryption checks if a file can be decrypted.
+func validateFileForDecryption(path string) error {
+	// Check if file has .aes extension
+	if !strings.HasSuffix(strings.ToLower(path), EncryptedExtension) {
+		return fmt.Errorf("cannot decrypt file without %s extension", EncryptedExtension)
+	}
+
+	// Check if file exists
+	if _, err := os.Stat(path); os.IsNotExist(err) {
+		return fmt.Errorf("file not found")
+	} else if err != nil {
+		return fmt.Errorf("cannot access file: %w", err)
+	}
+
+	// Check if destination already exists
+	destPath := strings.TrimSuffix(path, EncryptedExtension)
 	if _, err := os.Stat(destPath); err == nil {
 		return fmt.Errorf("destination file %s already exists (use -w to overwrite)", destPath)
 	}
@@ -141,6 +187,40 @@ func encryptFile(path string, passphrase []byte) error {
 	destPath := path + EncryptedExtension
 	if err := os.WriteFile(destPath, ciphertext, 0600); err != nil {
 		return fmt.Errorf("failed to write encrypted file: %w", err)
+	}
+
+	// Remove source file (default behavior without -k flag)
+	if err := os.Remove(path); err != nil {
+		// Don't fail if we can't remove, just warn
+		_, _ = fmt.Fprintf(os.Stderr, "Warning: could not remove source file %s: %v\n", path, err)
+	}
+
+	return nil
+}
+
+// decryptFile decrypts a single file.
+func decryptFile(path string, passphrase []byte) error {
+	// Validate file
+	if err := validateFileForDecryption(path); err != nil {
+		return err
+	}
+
+	// Read encrypted file
+	ciphertext, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("failed to read file: %w", err)
+	}
+
+	// Decrypt
+	plaintext, err := crypto.Decrypt(ciphertext, passphrase)
+	if err != nil {
+		return fmt.Errorf("decryption failed: %w", err)
+	}
+
+	// Write decrypted file
+	destPath := strings.TrimSuffix(path, EncryptedExtension)
+	if err := os.WriteFile(destPath, plaintext, 0600); err != nil {
+		return fmt.Errorf("failed to write decrypted file: %w", err)
 	}
 
 	// Remove source file (default behavior without -k flag)

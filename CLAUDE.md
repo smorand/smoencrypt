@@ -45,16 +45,17 @@ make check      # Run fmt, vet, lint, test
 
 ### CLI Argument Parsing
 - Flags can appear anywhere in the argument list (before, after, or between files)
-- This requires custom argument parsing since Go's `flag` package doesn't support this
+- Custom `parseArgs()` function handles this (Go's `flag` package requires flags before positional args)
+- The `options` struct holds parsed flags and file list
 - Files with `.aes` extension are encrypted files
 
 ### Behavior
 - Default: encrypt mode, removes source file after success
-- `-d`: decrypt mode
-- `-k`: keep source file
-- `-p <file>`: read passphrase from file (trimmed)
-- `-w`: overwrite existing destination
-- `-P <n>`: parallel workers
+- `-d`: decrypt mode (implemented)
+- `-k`: keep source file (not yet implemented)
+- `-p <file>`: read passphrase from file (not yet implemented)
+- `-w`: overwrite existing destination (not yet implemented)
+- `-P <n>`: parallel workers (not yet implemented)
 
 ## Testing Notes
 
@@ -87,7 +88,10 @@ make check      # Run fmt, vet, lint, test
 - Falls back to stdin reading for piped input
 
 ### internal/cli
-- Main CLI logic: argument parsing, file validation, encryption orchestration
-- `extractFiles(args)` - Extracts file paths from mixed args
+- Main CLI logic: argument parsing, file validation, encryption/decryption orchestration
+- `parseArgs(args)` - Custom argument parser supporting flags anywhere
+- `options` struct - Holds parsed flags (decrypt bool) and file list
 - `validateFileForEncryption(path)` - Pre-validates files before passphrase prompt
-- `encryptFile(path, passphrase)` - Encrypts single file
+- `validateFileForDecryption(path)` - Validates .aes files for decryption
+- `encryptFile(path, passphrase)` - Encrypts single file to .aes
+- `decryptFile(path, passphrase)` - Decrypts .aes file to original name
