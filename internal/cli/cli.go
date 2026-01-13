@@ -23,6 +23,7 @@ const (
 // options holds parsed command-line options.
 type options struct {
 	decrypt bool
+	keep    bool
 	files   []string
 }
 
@@ -33,6 +34,8 @@ func parseArgs(args []string) options {
 		switch arg {
 		case "-d":
 			opts.decrypt = true
+		case "-k":
+			opts.keep = true
 		default:
 			if !strings.HasPrefix(arg, "-") {
 				opts.files = append(opts.files, arg)
@@ -106,7 +109,7 @@ func Run(args []string) int {
 	// Process each file
 	hasErrors := false
 	for _, file := range opts.files {
-		if err := processFunc(file, pass); err != nil {
+		if err := processFunc(file, pass, opts.keep); err != nil {
 			_, _ = fmt.Fprintf(os.Stderr, "Error: %s: %v\n", file, err)
 			hasErrors = true
 		}
@@ -165,7 +168,7 @@ func validateFileForDecryption(path string) error {
 }
 
 // encryptFile encrypts a single file.
-func encryptFile(path string, passphrase []byte) error {
+func encryptFile(path string, passphrase []byte, keep bool) error {
 	// Validate file
 	if err := validateFileForEncryption(path); err != nil {
 		return err
@@ -189,17 +192,19 @@ func encryptFile(path string, passphrase []byte) error {
 		return fmt.Errorf("failed to write encrypted file: %w", err)
 	}
 
-	// Remove source file (default behavior without -k flag)
-	if err := os.Remove(path); err != nil {
-		// Don't fail if we can't remove, just warn
-		_, _ = fmt.Fprintf(os.Stderr, "Warning: could not remove source file %s: %v\n", path, err)
+	// Remove source file unless -k flag is set
+	if !keep {
+		if err := os.Remove(path); err != nil {
+			// Don't fail if we can't remove, just warn
+			_, _ = fmt.Fprintf(os.Stderr, "Warning: could not remove source file %s: %v\n", path, err)
+		}
 	}
 
 	return nil
 }
 
 // decryptFile decrypts a single file.
-func decryptFile(path string, passphrase []byte) error {
+func decryptFile(path string, passphrase []byte, keep bool) error {
 	// Validate file
 	if err := validateFileForDecryption(path); err != nil {
 		return err
@@ -223,10 +228,12 @@ func decryptFile(path string, passphrase []byte) error {
 		return fmt.Errorf("failed to write decrypted file: %w", err)
 	}
 
-	// Remove source file (default behavior without -k flag)
-	if err := os.Remove(path); err != nil {
-		// Don't fail if we can't remove, just warn
-		_, _ = fmt.Fprintf(os.Stderr, "Warning: could not remove source file %s: %v\n", path, err)
+	// Remove source file unless -k flag is set
+	if !keep {
+		if err := os.Remove(path); err != nil {
+			// Don't fail if we can't remove, just warn
+			_, _ = fmt.Fprintf(os.Stderr, "Warning: could not remove source file %s: %v\n", path, err)
+		}
 	}
 
 	return nil

@@ -52,7 +52,7 @@ make check      # Run fmt, vet, lint, test
 ### Behavior
 - Default: encrypt mode, removes source file after success
 - `-d`: decrypt mode (implemented)
-- `-k`: keep source file (not yet implemented)
+- `-k`: keep source file after operation (implemented)
 - `-p <file>`: read passphrase from file (not yet implemented)
 - `-w`: overwrite existing destination (not yet implemented)
 - `-P <n>`: parallel workers (not yet implemented)
@@ -90,8 +90,8 @@ make check      # Run fmt, vet, lint, test
 ### internal/cli
 - Main CLI logic: argument parsing, file validation, encryption/decryption orchestration
 - `parseArgs(args)` - Custom argument parser supporting flags anywhere
-- `options` struct - Holds parsed flags (decrypt bool) and file list
+- `options` struct - Holds parsed flags (decrypt, keep bools) and file list
 - `validateFileForEncryption(path)` - Pre-validates files before passphrase prompt
 - `validateFileForDecryption(path)` - Validates .aes files for decryption
-- `encryptFile(path, passphrase)` - Encrypts single file to .aes
-- `decryptFile(path, passphrase)` - Decrypts .aes file to original name
+- `encryptFile(path, passphrase, keep)` - Encrypts single file to .aes, removes source unless keep=true
+- `decryptFile(path, passphrase, keep)` - Decrypts .aes file to original name, removes source unless keep=true
