@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 
 	"golang.org/x/term"
 )
@@ -43,6 +44,26 @@ func ReadFromTerminal(prompt string) ([]byte, error) {
 
 	// Trim newline
 	pass = trimNewline(pass)
+	if len(pass) == 0 {
+		return nil, ErrEmptyPassphrase
+	}
+
+	return []byte(pass), nil
+}
+
+// ReadFromFile reads a passphrase from a file.
+// Leading and trailing whitespace (including newlines) is stripped.
+func ReadFromFile(path string) ([]byte, error) {
+	content, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, fmt.Errorf("passphrase file not found: %s", path)
+		}
+		return nil, fmt.Errorf("failed to read passphrase file: %w", err)
+	}
+
+	// Trim leading and trailing whitespace (including newlines)
+	pass := strings.TrimSpace(string(content))
 	if len(pass) == 0 {
 		return nil, ErrEmptyPassphrase
 	}

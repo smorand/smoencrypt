@@ -22,20 +22,32 @@ const (
 
 // options holds parsed command-line options.
 type options struct {
-	decrypt bool
-	keep    bool
-	files   []string
+	decrypt        bool
+	keep           bool
+	passphraseFile string
+	files          []string
 }
 
 // parseArgs parses command-line arguments, supporting flags in any position.
 func parseArgs(args []string) options {
 	var opts options
-	for _, arg := range args {
+	skipNext := false
+	for i, arg := range args {
+		if skipNext {
+			skipNext = false
+			continue
+		}
 		switch arg {
 		case "-d":
 			opts.decrypt = true
 		case "-k":
 			opts.keep = true
+		case "-p":
+			// -p requires a value (the next argument)
+			if i+1 < len(args) {
+				opts.passphraseFile = args[i+1]
+				skipNext = true
+			}
 		default:
 			if !strings.HasPrefix(arg, "-") {
 				opts.files = append(opts.files, arg)
@@ -94,7 +106,13 @@ func Run(args []string) int {
 	}
 
 	// Get passphrase
-	pass, err := passphrase.ReadFromTerminal("Enter passphrase: ")
+	var pass []byte
+	var err error
+	if opts.passphraseFile != "" {
+		pass, err = passphrase.ReadFromFile(opts.passphraseFile)
+	} else {
+		pass, err = passphrase.ReadFromTerminal("Enter passphrase: ")
+	}
 	if err != nil {
 		_, _ = fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		return 1

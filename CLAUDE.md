@@ -53,7 +53,7 @@ make check      # Run fmt, vet, lint, test
 - Default: encrypt mode, removes source file after success
 - `-d`: decrypt mode (implemented)
 - `-k`: keep source file after operation (implemented)
-- `-p <file>`: read passphrase from file (not yet implemented)
+- `-p <file>`: read passphrase from file (implemented)
 - `-w`: overwrite existing destination (not yet implemented)
 - `-P <n>`: parallel workers (not yet implemented)
 
@@ -86,11 +86,12 @@ make check      # Run fmt, vet, lint, test
 ### internal/passphrase
 - `ReadFromTerminal(prompt)` - Reads passphrase with echo disabled
 - Falls back to stdin reading for piped input
+- `ReadFromFile(path)` - Reads passphrase from file, trims whitespace
 
 ### internal/cli
 - Main CLI logic: argument parsing, file validation, encryption/decryption orchestration
 - `parseArgs(args)` - Custom argument parser supporting flags anywhere
-- `options` struct - Holds parsed flags (decrypt, keep bools) and file list
+- `options` struct - Holds parsed flags (decrypt, keep, passphraseFile) and file list
 - `validateFileForEncryption(path)` - Pre-validates files before passphrase prompt
 - `validateFileForDecryption(path)` - Validates .aes files for decryption
 - `encryptFile(path, passphrase, keep)` - Encrypts single file to .aes, removes source unless keep=true
