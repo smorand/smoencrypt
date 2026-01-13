@@ -55,7 +55,15 @@ make check      # Run fmt, vet, lint, test
 - `-k`: keep source file after operation (implemented)
 - `-p <file>`: read passphrase from file (implemented)
 - `-w`: overwrite existing destination files (implemented)
-- `-P <n>`: parallel workers (not yet implemented)
+- `-P <n>`: parallel workers (implemented)
+
+### Parallel Processing
+- Multiple files are processed in parallel by default using `runtime.NumCPU()` workers
+- Worker count is capped at the number of files (no idle workers)
+- `-P 1` forces sequential processing
+- Worker pool pattern: channels for file distribution, goroutines for processing
+- `sync.WaitGroup` for worker synchronization
+- All errors are collected and reported; exit code is non-zero if any file fails
 
 ## Testing Notes
 
@@ -91,8 +99,9 @@ make check      # Run fmt, vet, lint, test
 ### internal/cli
 - Main CLI logic: argument parsing, file validation, encryption/decryption orchestration
 - `parseArgs(args)` - Custom argument parser supporting flags anywhere
-- `options` struct - Holds parsed flags (decrypt, keep, overwrite, passphraseFile) and file list
+- `options` struct - Holds parsed flags (decrypt, keep, overwrite, passphraseFile, workers) and file list
 - `validateFileForEncryption(path, overwrite)` - Pre-validates files before passphrase prompt
 - `validateFileForDecryption(path, overwrite)` - Validates .aes files for decryption
 - `encryptFile(path, passphrase, keep, overwrite)` - Encrypts single file to .aes, removes source unless keep=true
 - `decryptFile(path, passphrase, keep, overwrite)` - Decrypts .aes file to original name, removes source unless keep=true
+- `processFilesParallel(files, passphrase, keep, overwrite, processFunc, workers)` - Worker pool for parallel file processing

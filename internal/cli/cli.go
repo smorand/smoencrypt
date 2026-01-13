@@ -3,7 +3,10 @@ package cli
 import (
 	"fmt"
 	"os"
+	"runtime"
+	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/seb-music/smoencrypt/internal/crypto"
 	"github.com/seb-music/smoencrypt/internal/passphrase"
@@ -26,6 +29,9 @@ type options struct {
 	keep           bool
 	overwrite      bool
 	passphraseFile string
+	workers        int    // -P flag value, 0 means auto-detect
+	workersSet     bool   // true if -P was explicitly provided
+	workersError   string // non-empty if -P had an invalid value
 	files          []string
 }
 
@@ -50,6 +56,23 @@ func parseArgs(args []string) options {
 			if i+1 < len(args) {
 				opts.passphraseFile = args[i+1]
 				skipNext = true
+			}
+		case "-P":
+			// -P requires a numeric value (the next argument)
+			opts.workersSet = true
+			if i+1 < len(args) {
+				val := args[i+1]
+				n, err := strconv.Atoi(val)
+				if err != nil {
+					opts.workersError = fmt.Sprintf("invalid value for -P: %s (must be a positive integer)", val)
+				} else if n <= 0 {
+					opts.workersError = fmt.Sprintf("invalid value for -P: %d (must be a positive integer)", n)
+				} else {
+					opts.workers = n
+				}
+				skipNext = true
+			} else {
+				opts.workersError = "-P requires a value"
 			}
 		default:
 			if !strings.HasPrefix(arg, "-") {
@@ -81,6 +104,13 @@ func Run(args []string) int {
 
 	// Parse arguments
 	opts := parseArgs(args)
+
+	// Check for -P validation errors
+	if opts.workersError != "" {
+		_, _ = fmt.Fprintf(os.Stderr, "Error: %s\n", opts.workersError)
+		return 1
+	}
+
 	if len(opts.files) == 0 {
 		printUsageHint()
 		return 1
@@ -127,19 +157,86 @@ func Run(args []string) int {
 		processFunc = decryptFile
 	}
 
-	// Process each file
-	hasErrors := false
-	for _, file := range opts.files {
-		if err := processFunc(file, pass, opts.keep, opts.overwrite); err != nil {
-			_, _ = fmt.Fprintf(os.Stderr, "Error: %s: %v\n", file, err)
-			hasErrors = true
-		}
+	// Determine number of workers
+	workers := opts.workers
+	if workers == 0 {
+		// Auto-detect: use number of CPU cores, but cap at file count
+		workers = runtime.NumCPU()
 	}
+	// Cap workers to number of files (no point in more workers than files)
+	if workers > len(opts.files) {
+		workers = len(opts.files)
+	}
+
+	// Process files (parallel if multiple files, sequential otherwise)
+	hasErrors := processFilesParallel(opts.files, pass, opts.keep, opts.overwrite, processFunc, workers)
 
 	if hasErrors {
 		return 1
 	}
 	return 0
+}
+
+// fileResult holds the result of processing a file.
+type fileResult struct {
+	file string
+	err  error
+}
+
+// processFilesParallel processes files using a worker pool.
+// Returns true if any errors occurred.
+func processFilesParallel(files []string, passphrase []byte, keep, overwrite bool, processFunc func(string, []byte, bool, bool) error, workers int) bool {
+	if workers == 1 || len(files) == 1 {
+		// Sequential processing
+		hasErrors := false
+		for _, file := range files {
+			if err := processFunc(file, passphrase, keep, overwrite); err != nil {
+				_, _ = fmt.Fprintf(os.Stderr, "Error: %s: %v\n", file, err)
+				hasErrors = true
+			}
+		}
+		return hasErrors
+	}
+
+	// Parallel processing with worker pool
+	fileChan := make(chan string, len(files))
+	resultChan := make(chan fileResult, len(files))
+
+	// Start workers
+	var wg sync.WaitGroup
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for file := range fileChan {
+				err := processFunc(file, passphrase, keep, overwrite)
+				resultChan <- fileResult{file: file, err: err}
+			}
+		}()
+	}
+
+	// Send files to workers
+	for _, file := range files {
+		fileChan <- file
+	}
+	close(fileChan)
+
+	// Wait for workers to finish, then close results
+	go func() {
+		wg.Wait()
+		close(resultChan)
+	}()
+
+	// Collect and report errors
+	hasErrors := false
+	for result := range resultChan {
+		if result.err != nil {
+			_, _ = fmt.Fprintf(os.Stderr, "Error: %s: %v\n", result.file, result.err)
+			hasErrors = true
+		}
+	}
+
+	return hasErrors
 }
 
 // validateFileForEncryption checks if a file can be encrypted.
