@@ -71,6 +71,27 @@ make check      # Run fmt, vet, lint, test
 - OpenSSL compatibility tests require `openssl` command available
 - Test files should be cleaned up after tests
 
+### OpenSSL Compatibility Verification
+
+Encrypt with smoencrypt, decrypt with OpenSSL:
+```bash
+echo "pass" > pass.txt
+./smoencrypt -k -p pass.txt file.txt
+openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 -in file.txt.aes -out file_dec.txt -pass file:pass.txt
+```
+
+Encrypt with OpenSSL, decrypt with smoencrypt:
+```bash
+openssl enc -aes-256-cbc -pbkdf2 -iter 100000 -salt -in file.txt -out file.txt.aes -pass file:pass.txt
+./smoencrypt -d -k -p pass.txt file.txt.aes
+```
+
+Key compatibility points:
+- PBKDF2 with SHA-256 and 100,000 iterations (must match OpenSSL parameters)
+- "Salted__" header format (hex: 53616c7465645f5f)
+- 8-byte random salt after header
+- PKCS7 padding for block alignment
+
 ## Code Style
 
 - Follow Go idioms (see golang skill)

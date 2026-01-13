@@ -69,6 +69,14 @@ smoencrypt -P 4 file1.txt file2.txt file3.txt file4.txt
 
 ## OpenSSL Compatibility
 
+smoencrypt is fully compatible with OpenSSL's AES-256-CBC encryption using PBKDF2 key derivation.
+
+**Tested scenarios:**
+- Text files, binary files, empty files
+- Large files (10MB+)
+- Unicode content (CJK, emojis, Arabic, etc.)
+- Special character passphrases
+
 Files encrypted with smoencrypt can be decrypted with OpenSSL:
 
 ```bash
@@ -85,6 +93,11 @@ openssl enc -aes-256-cbc -pbkdf2 -iter 100000 -salt -in file.txt -out file.txt.a
 # Decrypt with smoencrypt
 smoencrypt -d -p pass.txt file.txt.aes
 ```
+
+**Technical details:**
+- Algorithm: AES-256-CBC
+- Key derivation: PBKDF2 with SHA-256, 100,000 iterations
+- File format: "Salted__" header + 8-byte salt + ciphertext
 
 ## Development
 
