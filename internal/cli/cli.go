@@ -24,6 +24,7 @@ const (
 type options struct {
 	decrypt        bool
 	keep           bool
+	overwrite      bool
 	passphraseFile string
 	files          []string
 }
@@ -42,6 +43,8 @@ func parseArgs(args []string) options {
 			opts.decrypt = true
 		case "-k":
 			opts.keep = true
+		case "-w":
+			opts.overwrite = true
 		case "-p":
 			// -p requires a value (the next argument)
 			if i+1 < len(args) {
@@ -92,7 +95,7 @@ func Run(args []string) int {
 	// Validate files before asking for passphrase
 	var validationErrors []error
 	for _, file := range opts.files {
-		if err := validateFunc(file); err != nil {
+		if err := validateFunc(file, opts.overwrite); err != nil {
 			validationErrors = append(validationErrors, fmt.Errorf("%s: %w", file, err))
 		}
 	}
@@ -127,7 +130,7 @@ func Run(args []string) int {
 	// Process each file
 	hasErrors := false
 	for _, file := range opts.files {
-		if err := processFunc(file, pass, opts.keep); err != nil {
+		if err := processFunc(file, pass, opts.keep, opts.overwrite); err != nil {
 			_, _ = fmt.Fprintf(os.Stderr, "Error: %s: %v\n", file, err)
 			hasErrors = true
 		}
@@ -140,7 +143,7 @@ func Run(args []string) int {
 }
 
 // validateFileForEncryption checks if a file can be encrypted.
-func validateFileForEncryption(path string) error {
+func validateFileForEncryption(path string, overwrite bool) error {
 	// Check if file has .aes extension
 	if strings.HasSuffix(strings.ToLower(path), EncryptedExtension) {
 		return fmt.Errorf("cannot encrypt file with %s extension (already encrypted)", EncryptedExtension)
@@ -153,17 +156,19 @@ func validateFileForEncryption(path string) error {
 		return fmt.Errorf("cannot access file: %w", err)
 	}
 
-	// Check if destination already exists
-	destPath := path + EncryptedExtension
-	if _, err := os.Stat(destPath); err == nil {
-		return fmt.Errorf("destination file %s already exists (use -w to overwrite)", destPath)
+	// Check if destination already exists (unless overwrite is enabled)
+	if !overwrite {
+		destPath := path + EncryptedExtension
+		if _, err := os.Stat(destPath); err == nil {
+			return fmt.Errorf("destination file %s already exists (use -w to overwrite)", destPath)
+		}
 	}
 
 	return nil
 }
 
 // validateFileForDecryption checks if a file can be decrypted.
-func validateFileForDecryption(path string) error {
+func validateFileForDecryption(path string, overwrite bool) error {
 	// Check if file has .aes extension
 	if !strings.HasSuffix(strings.ToLower(path), EncryptedExtension) {
 		return fmt.Errorf("cannot decrypt file without %s extension", EncryptedExtension)
@@ -176,19 +181,21 @@ func validateFileForDecryption(path string) error {
 		return fmt.Errorf("cannot access file: %w", err)
 	}
 
-	// Check if destination already exists
-	destPath := strings.TrimSuffix(path, EncryptedExtension)
-	if _, err := os.Stat(destPath); err == nil {
-		return fmt.Errorf("destination file %s already exists (use -w to overwrite)", destPath)
+	// Check if destination already exists (unless overwrite is enabled)
+	if !overwrite {
+		destPath := strings.TrimSuffix(path, EncryptedExtension)
+		if _, err := os.Stat(destPath); err == nil {
+			return fmt.Errorf("destination file %s already exists (use -w to overwrite)", destPath)
+		}
 	}
 
 	return nil
 }
 
 // encryptFile encrypts a single file.
-func encryptFile(path string, passphrase []byte, keep bool) error {
+func encryptFile(path string, passphrase []byte, keep, overwrite bool) error {
 	// Validate file
-	if err := validateFileForEncryption(path); err != nil {
+	if err := validateFileForEncryption(path, overwrite); err != nil {
 		return err
 	}
 
@@ -222,9 +229,9 @@ func encryptFile(path string, passphrase []byte, keep bool) error {
 }
 
 // decryptFile decrypts a single file.
-func decryptFile(path string, passphrase []byte, keep bool) error {
+func decryptFile(path string, passphrase []byte, keep, overwrite bool) error {
 	// Validate file
-	if err := validateFileForDecryption(path); err != nil {
+	if err := validateFileForDecryption(path, overwrite); err != nil {
 		return err
 	}
 
