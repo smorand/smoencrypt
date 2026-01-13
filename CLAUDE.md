@@ -28,10 +28,23 @@ smoencrypt/
 ## Build Commands
 
 ```bash
-make build      # Build binary (creates ./smoencrypt symlink)
-make test       # Run tests
-make clean      # Remove build artifacts
-make check      # Run fmt, vet, lint, test
+make build            # Build binary for current platform (bin/smoencrypt-<platform>)
+make build-all        # Build for all platforms + create launcher script
+make run              # Build and run (use ARGS='...' for arguments)
+make rebuild          # Clean all and rebuild from scratch
+make install          # Install current platform binary to /usr/local/bin (or TARGET)
+make install-launcher # Install launcher script with all platform binaries
+make uninstall        # Remove installed binaries
+make clean            # Remove build artifacts
+make clean-all        # Remove build artifacts, go.mod, and go.sum
+make test             # Run tests
+make fmt              # Format code
+make vet              # Run go vet
+make lint             # Run golangci-lint (falls back to vet if not installed)
+make check            # Run all checks (fmt, vet, lint, test)
+make list-commands    # List available commands (for multi-command projects)
+make info             # Show current platform and project information
+make help             # Show all available targets with examples
 ```
 
 ## Key Implementation Details
