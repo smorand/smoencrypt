@@ -3,6 +3,10 @@ package cli
 import (
 	"fmt"
 	"os"
+	"strings"
+
+	"github.com/seb-music/smoencrypt/internal/crypto"
+	"github.com/seb-music/smoencrypt/internal/passphrase"
 )
 
 const (
@@ -11,6 +15,9 @@ const (
 
 	// AppName is the name of the application
 	AppName = "smoencrypt"
+
+	// EncryptedExtension is the file extension for encrypted files
+	EncryptedExtension = ".aes"
 )
 
 // Run executes the CLI with the given arguments and returns an exit code.
@@ -20,6 +27,7 @@ func Run(args []string) int {
 		return 1
 	}
 
+	// Check for help/version flags first
 	for _, arg := range args {
 		switch arg {
 		case "-h", "--help":
@@ -31,13 +39,121 @@ func Run(args []string) int {
 		}
 	}
 
-	// No recognized flags or files provided without valid command
-	printUsageHint()
-	return 1
+	// Extract files from arguments (everything that's not a flag)
+	files := extractFiles(args)
+	if len(files) == 0 {
+		printUsageHint()
+		return 1
+	}
+
+	// Validate files before asking for passphrase
+	var validationErrors []error
+	for _, file := range files {
+		if err := validateFileForEncryption(file); err != nil {
+			validationErrors = append(validationErrors, fmt.Errorf("%s: %w", file, err))
+		}
+	}
+
+	// If all files have validation errors, report and exit
+	if len(validationErrors) == len(files) {
+		for _, err := range validationErrors {
+			_, _ = fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		}
+		return 1
+	}
+
+	// Get passphrase
+	pass, err := passphrase.ReadFromTerminal("Enter passphrase: ")
+	if err != nil {
+		_, _ = fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		return 1
+	}
+
+	// Process each file
+	hasErrors := false
+	for _, file := range files {
+		if err := encryptFile(file, pass); err != nil {
+			_, _ = fmt.Fprintf(os.Stderr, "Error: %s: %v\n", file, err)
+			hasErrors = true
+		}
+	}
+
+	if hasErrors {
+		return 1
+	}
+	return 0
+}
+
+// extractFiles returns all non-flag arguments from args.
+func extractFiles(args []string) []string {
+	var files []string
+	for _, arg := range args {
+		if !strings.HasPrefix(arg, "-") {
+			files = append(files, arg)
+		}
+	}
+	return files
+}
+
+// validateFileForEncryption checks if a file can be encrypted.
+func validateFileForEncryption(path string) error {
+	// Check if file has .aes extension
+	if strings.HasSuffix(strings.ToLower(path), EncryptedExtension) {
+		return fmt.Errorf("cannot encrypt file with %s extension (already encrypted)", EncryptedExtension)
+	}
+
+	// Check if file exists
+	if _, err := os.Stat(path); os.IsNotExist(err) {
+		return fmt.Errorf("file not found")
+	} else if err != nil {
+		return fmt.Errorf("cannot access file: %w", err)
+	}
+
+	// Check if destination already exists
+	destPath := path + EncryptedExtension
+	if _, err := os.Stat(destPath); err == nil {
+		return fmt.Errorf("destination file %s already exists (use -w to overwrite)", destPath)
+	}
+
+	return nil
+}
+
+// encryptFile encrypts a single file.
+func encryptFile(path string, passphrase []byte) error {
+	// Validate file
+	if err := validateFileForEncryption(path); err != nil {
+		return err
+	}
+
+	// Read source file
+	plaintext, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("failed to read file: %w", err)
+	}
+
+	// Encrypt
+	ciphertext, err := crypto.Encrypt(plaintext, passphrase)
+	if err != nil {
+		return fmt.Errorf("encryption failed: %w", err)
+	}
+
+	// Write encrypted file
+	destPath := path + EncryptedExtension
+	if err := os.WriteFile(destPath, ciphertext, 0600); err != nil {
+		return fmt.Errorf("failed to write encrypted file: %w", err)
+	}
+
+	// Remove source file (default behavior without -k flag)
+	if err := os.Remove(path); err != nil {
+		// Don't fail if we can't remove, just warn
+		_, _ = fmt.Fprintf(os.Stderr, "Warning: could not remove source file %s: %v\n", path, err)
+	}
+
+	return nil
 }
 
 func printHelp() {
-	fmt.Fprintf(os.Stdout, `%s - AES-256-CBC file encryption tool
+	_, _ = fmt.Fprintf(os.Stdout, `%s - AES-256-CBC file encryption tool
 
 Usage:
   %s [options] <file>...
@@ -60,13 +176,19 @@ Examples:
   %s -d secret.txt.aes       Decrypt secret.txt.aes to secret.txt
   %s -k -p pass.txt doc.txt  Encrypt doc.txt, keep original, use passphrase file
 
+File Format:
+  Encrypted files use the OpenSSL-compatible format:
+  - Header: "Salted__" (8 bytes)
+  - Salt: 8 random bytes
+  - Ciphertext: AES-256-CBC encrypted data with PKCS7 padding
+
 `, AppName, AppName, AppName, AppName, AppName)
 }
 
 func printVersion() {
-	fmt.Fprintf(os.Stdout, "%s version %s\n", AppName, Version)
+	_, _ = fmt.Fprintf(os.Stdout, "%s version %s\n", AppName, Version)
 }
 
 func printUsageHint() {
-	fmt.Fprintf(os.Stderr, "Usage: %s [options] <file>...\nTry '%s --help' for more information.\n", AppName, AppName)
+	_, _ = fmt.Fprintf(os.Stderr, "Usage: %s [options] <file>...\nTry '%s --help' for more information.\n", AppName, AppName)
 }

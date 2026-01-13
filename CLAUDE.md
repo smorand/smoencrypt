@@ -17,8 +17,12 @@ smoencrypt/
 │   └── smoencrypt/
 │       └── main.go       # Entry point (minimal logic)
 └── internal/
-    └── cli/
-        └── cli.go        # CLI implementation
+    ├── cli/
+    │   └── cli.go        # CLI implementation and file operations
+    ├── crypto/
+    │   └── crypto.go     # AES-256-CBC encryption/decryption
+    └── passphrase/
+        └── passphrase.go # Passphrase reading (terminal and stdin)
 ```
 
 ## Build Commands
@@ -67,5 +71,23 @@ make check      # Run fmt, vet, lint, test
 
 ## Dependencies
 
-- Standard library only (no external dependencies for crypto)
-- Uses `golang.org/x/crypto` for PBKDF2 if not in stdlib
+- `golang.org/x/crypto` for PBKDF2 key derivation
+- `golang.org/x/term` for secure passphrase input (no echo)
+
+## Internal Packages
+
+### internal/crypto
+- `Encrypt(plaintext, passphrase)` - Returns OpenSSL-compatible ciphertext
+- `Decrypt(ciphertext, passphrase)` - Decrypts OpenSSL-compatible ciphertext
+- Uses PBKDF2 with SHA-256 for key derivation
+- PKCS7 padding for AES block alignment
+
+### internal/passphrase
+- `ReadFromTerminal(prompt)` - Reads passphrase with echo disabled
+- Falls back to stdin reading for piped input
+
+### internal/cli
+- Main CLI logic: argument parsing, file validation, encryption orchestration
+- `extractFiles(args)` - Extracts file paths from mixed args
+- `validateFileForEncryption(path)` - Pre-validates files before passphrase prompt
+- `encryptFile(path, passphrase)` - Encrypts single file
