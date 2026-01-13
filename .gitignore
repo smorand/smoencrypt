@@ -1,0 +1,40 @@
+# Binary output
+bin/
+/smoencrypt
+
+# Go build artifacts
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Test binary
+*.test
+
+# Output of go coverage
+*.out
+
+# Go workspace file
+go.work
+
+# IDE
+.idea/
+.vscode/
+.jukit/
+*.swp
+*.swo
+
+# Project management (Ralph)
+ralph.sh
+ralph.yaml
+stories.yaml
+progress.md
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Test files (temporary)
+*.txt
+*.aes
